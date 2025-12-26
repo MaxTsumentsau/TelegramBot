@@ -1,0 +1,6 @@
+package org.max2ba.entity.enums;
+
+public enum UserState {
+    BASIC_STATE,
+    WAIT_FOR_EMAIL_STATE
+}

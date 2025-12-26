@@ -1,0 +1,84 @@
+package org.max2ba.controller;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j;
+import org.max2ba.configuration.RabbitConfiguration;
+import org.max2ba.service.UpdateProducer;
+import org.max2ba.utils.MessageUtils;
+import org.springframework.stereotype.Component;
+import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.objects.Update;
+
+@Component
+@Log4j
+@RequiredArgsConstructor
+public class UpdateProcessor {
+    private TelegramBot telegramBot;
+    private final MessageUtils messageUtils;
+    private final UpdateProducer updateProducer;
+    private final RabbitConfiguration rabbitConfiguration;
+
+    public void registerBot(TelegramBot telegramBot){
+        this.telegramBot = telegramBot;
+    }
+
+    public void processUpdate(Update update){
+        if (update== null){
+            log.error("Received update is null");
+            return;
+        }
+
+        if(update.hasMessage()){
+            distributeMessageByType(update);
+        }
+        else {
+            log.error("Received unsupported message type " + update);
+        }
+    }
+
+    private void distributeMessageByType(Update update) {
+        var message = update.getMessage();
+        if (message.hasText()){
+            processTextMessage(update);
+        }
+        else if (message.hasDocument()){
+            processDocMessage(update);
+        }
+        else if (message.hasPhoto()){
+            processPhotoMessage(update);
+        }
+        else {
+            setUnsupportedMessageTypeView(update);
+        }
+    }
+
+    private void setUnsupportedMessageTypeView(Update update) {
+        var sendMessage = messageUtils.generateSendMessageWithText(update,
+                "Неподдерживаемый тип сообщения!");
+        setView(sendMessage);
+    }
+
+    private void setFileIsReceivedView(Update update) {
+        var sendMessage = messageUtils.generateSendMessageWithText(update,
+                "Файл получен! Обрабатывается...");
+        setView(sendMessage);
+    }
+
+    public void setView(SendMessage sendMessage){
+        telegramBot.sendAnswerMessage(sendMessage);
+    }
+
+    private void processPhotoMessage(Update update) {
+        updateProducer.produce(rabbitConfiguration.getPhotoMessageUpdateQueue(), update);
+        setFileIsReceivedView(update);
+    }
+
+    private void processDocMessage(Update update) {
+        updateProducer.produce(rabbitConfiguration.getDocMessageUpdateQueue(), update);
+        setFileIsReceivedView(update);
+    }
+
+    private void processTextMessage(Update update) {
+        updateProducer.produce(rabbitConfiguration.getTextMessageUpdateQueue(), update);
+    }
+}
